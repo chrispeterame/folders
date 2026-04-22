@@ -31,12 +31,15 @@ def sort_files_by_extension(folder_path, recursive=True):
         print(f"错误: 路径 '{folder_path}' 不是有效的文件夹")
         return
 
+    print()
+    print("=" * 60)
     print(f"正在处理文件夹: {folder_path}")
     if recursive:
-        print("模式: 递归处理（包括所有子文件夹）")
+        print("处理模式: 递归处理所有子文件夹")
     else:
-        print("模式: 非递归（仅顶层文件）")
-    print("-" * 50)
+        print("处理模式: 仅处理顶层文件")
+    print("=" * 60)
+    print()
 
     # 统计信息
     files_moved = 0
@@ -47,6 +50,8 @@ def sort_files_by_extension(folder_path, recursive=True):
     # 先收集所有文件和子文件夹（在创建新文件夹之前）
     all_files = []
     original_subfolders = []
+
+    print("[1/4] 正在扫描文件夹...")
     
     # 第一遍：收集所有文件路径和原始子文件夹
     for root, dirs, files in os.walk(folder_path):
@@ -65,12 +70,45 @@ def sort_files_by_extension(folder_path, recursive=True):
         if not recursive:
             break
 
-    print(f"找到 {len(all_files)} 个文件需要处理")
+    print(f"      找到 {len(all_files)} 个文件")
     if recursive and original_subfolders:
-        print(f"找到 {len(original_subfolders)} 个子文件夹")
-    print("-" * 50)
+        print(f"      找到 {len(original_subfolders)} 个子文件夹")
+    print()
 
-    # 第二遍：处理所有收集到的文件
+    if len(all_files) == 0:
+        print("没有找到需要处理的文件。")
+        print()
+        print("处理完成!")
+        return
+
+    print("[2/4] 正在创建分类文件夹...")
+    
+    # 先收集所有唯一的后缀名
+    unique_extensions = set()
+    for file_path in all_files:
+        filename = os.path.basename(file_path)
+        _, ext = os.path.splitext(filename)
+        ext = ext.lower().lstrip('.')
+        if not ext:
+            ext = "other"
+        unique_extensions.add(ext)
+    
+    # 创建分类文件夹
+    for ext in unique_extensions:
+        target_folder = os.path.join(folder_path, ext)
+        if not os.path.exists(target_folder):
+            os.makedirs(target_folder)
+            folders_created.add(ext)
+            print(f"      创建文件夹: {ext}")
+    
+    if len(folders_created) == 0:
+        print("      所有分类文件夹已存在")
+    print()
+
+    print("[3/4] 正在移动文件...")
+    print()
+
+    # 处理所有收集到的文件
     for file_path in all_files:
         filename = os.path.basename(file_path)
         
@@ -82,12 +120,8 @@ def sort_files_by_extension(folder_path, recursive=True):
         if not ext:
             ext = "other"
 
-        # 创建目标文件夹（在根目录下）
+        # 目标文件夹（在根目录下）
         target_folder = os.path.join(folder_path, ext)
-        if not os.path.exists(target_folder):
-            os.makedirs(target_folder)
-            folders_created.add(ext)
-            print(f"创建文件夹: {ext}")
 
         # 移动文件到目标文件夹
         target_path = os.path.join(target_folder, filename)
@@ -99,18 +133,25 @@ def sort_files_by_extension(folder_path, recursive=True):
         try:
             shutil.move(file_path, target_path)
             files_moved += 1
+            
+            # 计算相对路径，用于显示
+            relative_path = os.path.relpath(file_path, folder_path)
+            
             if target_path != original_target_path:
                 files_renamed += 1
-                print(f"移动文件: {filename} -> {ext}/{os.path.basename(target_path)} (重命名以避免冲突)")
+                new_name = os.path.basename(target_path)
+                print(f"      [OK] {relative_path} -> {ext}/{new_name} (重命名)")
             else:
-                print(f"移动文件: {filename} -> {ext}/")
+                print(f"      [OK] {relative_path} -> {ext}/")
         except Exception as e:
-            print(f"移动文件失败 {filename}: {e}")
+            relative_path = os.path.relpath(file_path, folder_path)
+            print(f"      [失败] {relative_path} : {e}")
+    
+    print()
 
     # 清理空文件夹（仅在递归模式下）
     if recursive and original_subfolders:
-        print("-" * 50)
-        print("正在清理空文件夹...")
+        print("[4/4] 正在清理空文件夹...")
         
         # 从最深层开始清理（按路径长度降序排列）
         for subfolder in sorted(original_subfolders, key=len, reverse=True):
@@ -118,38 +159,61 @@ def sort_files_by_extension(folder_path, recursive=True):
                 try:
                     os.rmdir(subfolder)
                     empty_folders_removed += 1
-                    print(f"删除空文件夹: {os.path.relpath(subfolder, folder_path)}")
+                    relative_path = os.path.relpath(subfolder, folder_path)
+                    print(f"      [删除] {relative_path}")
                 except Exception as e:
-                    print(f"删除空文件夹失败 {subfolder}: {e}")
-
-    print("-" * 50)
-    print(f"处理完成!")
-    print(f"移动的文件数量: {files_moved}")
+                    relative_path = os.path.relpath(subfolder, folder_path)
+                    print(f"      [失败] 无法删除 {relative_path} : {e}")
+        
+        if empty_folders_removed == 0:
+            print("      没有需要删除的空文件夹")
+    else:
+        print("[4/4] 跳过空文件夹清理（非递归模式）")
+    
+    print()
+    print("=" * 60)
+    print("处理完成!")
+    print("=" * 60)
+    print(f"  移动的文件数量: {files_moved}")
     if files_renamed > 0:
-        print(f"重命名的文件数量: {files_renamed} (避免文件名冲突)")
+        print(f"  重命名的文件数量: {files_renamed} (避免文件名冲突)")
     if empty_folders_removed > 0:
-        print(f"删除的空文件夹: {empty_folders_removed} 个")
-    print(f"创建的新文件夹: {', '.join(folders_created) if folders_created else '无'}")
+        print(f"  删除的空文件夹: {empty_folders_removed}")
+    if folders_created:
+        print(f"  创建的新文件夹: {', '.join(folders_created)}")
+    print("=" * 60)
+    print()
 
 
-def clear_screen():
-    """清空屏幕"""
-    os.system('cls' if os.name == 'nt' else 'clear')
-
-
-def show_main_menu():
-    """显示主菜单"""
-    clear_screen()
+def show_welcome():
+    """显示欢迎信息"""
+    print()
     print("=" * 60)
     print("          文件夹管理工具 - 自动按后缀名分类文件")
     print("=" * 60)
     print()
     print("功能说明:")
-    print("  - 默认递归处理所有子文件夹")
-    print("  - 所有文件整理到根目录下的对应后缀文件夹")
-    print("  - 自动处理文件名冲突")
-    print("  - 自动删除空的子文件夹")
+    print("  - 自动将文件按后缀名分类到对应文件夹")
+    print("  - 支持递归处理所有子文件夹（默认）")
+    print("  - 自动处理文件名冲突（添加数字后缀）")
+    print("  - 自动删除处理后的空文件夹")
+    print("  - 支持连续处理多个文件夹")
     print()
+
+
+def show_menu():
+    """显示菜单"""
+    print("-" * 60)
+    print("请选择操作:")
+    print()
+    print("  1. 整理文件夹（递归处理所有子文件夹）")
+    print("  2. 整理文件夹（仅处理顶层文件）")
+    print("  3. 退出程序")
+    print()
+    print("提示: 也可以直接输入文件夹路径")
+    print("-" * 60)
+    print()
+    print("请输入选项 (1/2/3) 或文件夹路径: ", end="")
 
 
 def main():
@@ -174,25 +238,35 @@ def main():
     
     # 如果提供了命令行参数，先处理
     if folder_path is not None:
-        show_main_menu()
-        sort_files_by_extension(folder_path, recursive)
+        show_welcome()
+        
+        print(f"检测到文件夹: {folder_path}")
         print()
-        user_input = input("按回车键继续处理下一个文件夹，或输入 'q' 退出: ").strip().lower()
-        if user_input == 'q' or user_input == 'quit':
+        
+        if recursive:
+            print("即将递归处理所有子文件夹...")
+        else:
+            print("即将仅处理顶层文件...")
+        
+        sort_files_by_extension(folder_path, recursive)
+        
+        print()
+        print("下一步操作:")
+        print("  - 按回车键继续处理下一个文件夹")
+        print("  - 输入 'q' 或 'quit' 退出程序")
+        print()
+        print("请选择: ", end="")
+        user_input = input().strip().lower()
+        
+        if user_input == 'q' or user_input == 'quit' or user_input == '3':
             continue_processing = False
     
     # 主循环
     while continue_processing:
-        show_main_menu()
+        show_welcome()
+        show_menu()
         
-        print("请选择操作:")
-        print("  1. 整理文件夹（递归处理子文件夹）")
-        print("  2. 整理文件夹（仅顶层文件，不递归）")
-        print("  3. 退出")
-        print()
-        user_choice = input("请输入选项 (1/2/3)，或直接拖拽文件夹到此处: ").strip()
-        
-        # 移除路径两端的引号
+        user_choice = input().strip()
         user_choice = user_choice.strip('"').strip("'")
         
         # 检查是否退出
@@ -204,11 +278,15 @@ def main():
         recursive = True
         
         if user_choice == '1':
-            folder_to_process = input("请输入或拖拽文件夹路径: ").strip()
+            print()
+            print("请输入文件夹路径: ", end="")
+            folder_to_process = input().strip()
             folder_to_process = folder_to_process.strip('"').strip("'")
             recursive = True
         elif user_choice == '2':
-            folder_to_process = input("请输入或拖拽文件夹路径: ").strip()
+            print()
+            print("请输入文件夹路径: ", end="")
+            folder_to_process = input().strip()
             folder_to_process = folder_to_process.strip('"').strip("'")
             recursive = False
         else:
@@ -216,41 +294,65 @@ def main():
             if user_choice and os.path.isdir(user_choice):
                 folder_to_process = user_choice
                 print()
-                print(f"检测到拖拽的文件夹: {folder_to_process}")
-                recursive_input = input("是否递归处理子文件夹? (Y/n): ").strip().lower()
-                if recursive_input == 'n' or recursive_input == 'no':
+                print(f"检测到文件夹: {folder_to_process}")
+                print()
+                print("请选择处理模式:")
+                print("  1. 递归处理所有子文件夹（默认）")
+                print("  2. 仅处理顶层文件")
+                print()
+                print("请选择 (1/2，默认1): ", end="")
+                mode_input = input().strip()
+                if mode_input == '2':
                     recursive = False
+                else:
+                    recursive = True
             else:
                 print()
                 print("无效的选项或路径，请重试。")
-                input("按回车键继续...")
+                print()
+                print("按回车键继续...")
+                input()
                 continue
         
         # 验证文件夹路径
         if not folder_to_process:
             print()
             print("未输入文件夹路径，请重试。")
-            input("按回车键继续...")
+            print()
+            print("按回车键继续...")
+            input()
             continue
         
         if not os.path.isdir(folder_to_process):
             print()
             print(f"错误: '{folder_to_process}' 不是有效的文件夹")
-            input("按回车键继续...")
+            print()
+            print("按回车键继续...")
+            input()
             continue
         
         # 执行整理
-        print()
         sort_files_by_extension(folder_to_process, recursive)
         
         print()
-        input("按回车键继续处理下一个文件夹...")
+        print("下一步操作:")
+        print("  - 按回车键继续处理下一个文件夹")
+        print("  - 输入 'q' 或 'quit' 退出程序")
+        print()
+        print("请选择: ", end="")
+        next_input = input().strip().lower()
+        
+        if next_input == 'q' or next_input == 'quit' or next_input == '3':
+            continue_processing = False
     
     # 退出
-    clear_screen()
     print()
+    print("=" * 60)
     print("感谢使用文件夹管理工具！")
+    print("=" * 60)
     print()
+    print("按回车键退出...")
+    input()
 
 
 if __name__ == "__main__":
