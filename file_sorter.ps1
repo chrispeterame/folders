@@ -13,48 +13,84 @@ function Sort-FilesByExtension {
 
     $filesMoved = 0
     $foldersCreated = @{}
+    $filesSkipped = 0
+    $errorsEncountered = 0
 
-    $files = Get-ChildItem -Path $TargetFolder -File
+    Write-Host "Scanning for files..." -ForegroundColor Cyan
+    
+    $files = Get-ChildItem -Path $TargetFolder -File -Force
+    
+    $totalFiles = $files.Count
+    Write-Host "Total files found: $totalFiles" -ForegroundColor Cyan
+    Write-Host "--------------------------------------------------"
 
     foreach ($file in $files) {
+        Write-Host "Processing: $($file.Name)" -ForegroundColor White
+        
         $extension = $file.Extension.ToLower().TrimStart('.')
 
         if ([string]::IsNullOrEmpty($extension)) {
             $extension = "other"
+            Write-Host "  -> No extension, using 'other'" -ForegroundColor DarkGray
+        } else {
+            Write-Host "  -> Extension: $extension" -ForegroundColor DarkGray
         }
 
         $targetFolderPath = Join-Path -Path $TargetFolder -ChildPath $extension
 
         if (-not (Test-Path $targetFolderPath -PathType Container)) {
-            New-Item -ItemType Directory -Path $targetFolderPath | Out-Null
-            $foldersCreated[$extension] = $true
-            Write-Host "Created folder: $extension" -ForegroundColor Green
+            try {
+                New-Item -ItemType Directory -Path $targetFolderPath | Out-Null
+                $foldersCreated[$extension] = $true
+                Write-Host "  -> Created folder: $extension" -ForegroundColor Green
+            }
+            catch {
+                Write-Host "  -> Failed to create folder '$extension': $_" -ForegroundColor Red
+                $errorsEncountered++
+                $filesSkipped++
+                continue
+            }
         }
 
         $targetPath = Join-Path -Path $targetFolderPath -ChildPath $file.Name
 
+        if (Test-Path $targetPath) {
+            Write-Host "  -> File already exists in target folder: $($file.Name)" -ForegroundColor Yellow
+            $filesSkipped++
+            continue
+        }
+
         try {
-            Move-Item -Path $file.FullName -Destination $targetPath -Force
+            Move-Item -Path $file.FullName -Destination $targetPath -Force -ErrorAction Stop
             $filesMoved++
-            Write-Host "Moved file: $($file.Name) -> $extension/" -ForegroundColor Yellow
+            Write-Host "  -> Moved successfully" -ForegroundColor Green
         }
         catch {
-            Write-Host "Failed to move file $($file.Name): $_" -ForegroundColor Red
+            Write-Host "  -> Failed to move: $_" -ForegroundColor Red
+            $errorsEncountered++
+            $filesSkipped++
         }
     }
 
     Write-Host "--------------------------------------------------"
     Write-Host "Processing complete!" -ForegroundColor Green
-    Write-Host "Files moved: $filesMoved" -ForegroundColor Cyan
+    Write-Host "=================================================="
+    Write-Host "Summary:" -ForegroundColor Cyan
+    Write-Host "  Total files found:  $totalFiles" -ForegroundColor White
+    Write-Host "  Files moved:        $filesMoved" -ForegroundColor Green
+    Write-Host "  Files skipped:      $filesSkipped" -ForegroundColor Yellow
+    Write-Host "  Errors encountered: $errorsEncountered" -ForegroundColor $(if ($errorsEncountered -gt 0) { "Red" } else { "White" })
+    
     if ($foldersCreated.Count -gt 0) {
-        Write-Host "New folders created: $($foldersCreated.Keys -join ', ')" -ForegroundColor Cyan
+        Write-Host "  New folders created: $($foldersCreated.Keys -join ', ')" -ForegroundColor Cyan
     } else {
-        Write-Host "New folders created: None" -ForegroundColor Cyan
+        Write-Host "  New folders created: None" -ForegroundColor Cyan
     }
+    Write-Host "=================================================="
 }
 
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "          Folder Management Tool" -ForegroundColor White
+Write-Host "          Folder Management Tool (Enhanced)" -ForegroundColor White
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host ""
 
@@ -66,6 +102,7 @@ if ([string]::IsNullOrEmpty($FolderPath)) {
     Write-Host "Detected folder path: $FolderPath" -ForegroundColor Cyan
 }
 
+Write-Host ""
 Sort-FilesByExtension -TargetFolder $FolderPath
 
 Write-Host ""
