@@ -23,7 +23,7 @@ function Get-UniquePath {
     }
 }
 
-function Sort-FilesByExtension {
+function Invoke-FileSorter {
     param(
         [string]$TargetFolder,
         [bool]$Recursive = $true
@@ -53,18 +53,25 @@ function Sort-FilesByExtension {
     $allFiles = @()
     $originalSubfolders = @()
 
-    Write-Host "[1/4] 正在扫描文件夹..." -ForegroundColor Cyan
+    Write-Host "[步骤 1/4] 正在扫描文件夹..." -ForegroundColor Cyan
     
     if ($Recursive) {
+        Write-Host "      递归扫描所有子文件夹..." -ForegroundColor Gray
         $allFiles = Get-ChildItem -Path $TargetFolder -File -Recurse
         $originalSubfolders = Get-ChildItem -Path $TargetFolder -Directory -Recurse
     } else {
+        Write-Host "      仅扫描顶层文件..." -ForegroundColor Gray
         $allFiles = Get-ChildItem -Path $TargetFolder -File
     }
 
-    Write-Host "      找到 $($allFiles.Count) 个文件" -ForegroundColor Gray
+    Write-Host "      找到 $($allFiles.Count) 个文件" -ForegroundColor Green
     if ($Recursive -and $originalSubfolders.Count -gt 0) {
-        Write-Host "      找到 $($originalSubfolders.Count) 个子文件夹" -ForegroundColor Gray
+        Write-Host "      找到 $($originalSubfolders.Count) 个子文件夹" -ForegroundColor Green
+        
+        foreach ($folder in $originalSubfolders) {
+            $relativePath = $folder.FullName.Substring($TargetFolder.Length).TrimStart('\', '/')
+            Write-Host "        - $relativePath" -ForegroundColor Gray
+        }
     }
     Write-Host ""
 
@@ -75,7 +82,7 @@ function Sort-FilesByExtension {
         return
     }
 
-    Write-Host "[2/4] 正在创建分类文件夹..." -ForegroundColor Cyan
+    Write-Host "[步骤 2/4] 正在创建分类文件夹..." -ForegroundColor Cyan
     
     $uniqueExtensions = @{}
     foreach ($file in $allFiles) {
@@ -86,21 +93,21 @@ function Sort-FilesByExtension {
         $uniqueExtensions[$ext] = $true
     }
     
+    Write-Host "      需要创建 $($uniqueExtensions.Count) 个分类文件夹..." -ForegroundColor Gray
+    
     foreach ($ext in $uniqueExtensions.Keys) {
         $targetFolderPath = Join-Path -Path $TargetFolder -ChildPath $ext
         if (-not (Test-Path $targetFolderPath -PathType Container)) {
             New-Item -ItemType Directory -Path $targetFolderPath | Out-Null
             $foldersCreated[$ext] = $true
-            Write-Host "      创建文件夹: $ext" -ForegroundColor Green
+            Write-Host "      [创建] $ext" -ForegroundColor Green
+        } else {
+            Write-Host "      [已存在] $ext" -ForegroundColor Gray
         }
-    }
-    
-    if ($foldersCreated.Count -eq 0) {
-        Write-Host "      所有分类文件夹已存在" -ForegroundColor Gray
     }
     Write-Host ""
 
-    Write-Host "[3/4] 正在移动文件..." -ForegroundColor Cyan
+    Write-Host "[步骤 3/4] 正在移动文件..." -ForegroundColor Cyan
     Write-Host ""
 
     foreach ($file in $allFiles) {
@@ -118,13 +125,14 @@ function Sort-FilesByExtension {
         try {
             Move-Item -Path $file.FullName -Destination $targetPath -Force
             $filesMoved++
+            
+            $relativePath = $file.FullName.Substring($TargetFolder.Length).TrimStart('\', '/')
+            
             if ($targetPath -ne $originalTargetPath) {
                 $filesRenamed++
                 $newName = Split-Path -Path $targetPath -Leaf
-                $relativePath = $file.FullName.Substring($TargetFolder.Length).TrimStart('\', '/')
                 Write-Host "      [OK] $relativePath -> $extension/$newName (重命名)" -ForegroundColor Yellow
             } else {
-                $relativePath = $file.FullName.Substring($TargetFolder.Length).TrimStart('\', '/')
                 Write-Host "      [OK] $relativePath -> $extension/" -ForegroundColor Yellow
             }
         }
@@ -137,7 +145,7 @@ function Sort-FilesByExtension {
     Write-Host ""
 
     if ($Recursive -and $originalSubfolders.Count -gt 0) {
-        Write-Host "[4/4] 正在清理空文件夹..." -ForegroundColor Cyan
+        Write-Host "[步骤 4/4] 正在清理空文件夹..." -ForegroundColor Cyan
         
         $sortedSubfolders = $originalSubfolders | Sort-Object -Property FullName -Descending
         
@@ -160,7 +168,7 @@ function Sort-FilesByExtension {
             Write-Host "      没有需要删除的空文件夹" -ForegroundColor Gray
         }
     } else {
-        Write-Host "[4/4] 跳过空文件夹清理（非递归模式）" -ForegroundColor Gray
+        Write-Host "[步骤 4/4] 跳过空文件夹清理（非递归模式）" -ForegroundColor Gray
     }
     
     Write-Host ""
@@ -226,7 +234,7 @@ if (-not [string]::IsNullOrEmpty($FolderPath)) {
         Write-Host "即将仅处理顶层文件..." -ForegroundColor Yellow
     }
     
-    Sort-FilesByExtension -TargetFolder $FolderPath -Recursive $recursive
+    Invoke-FileSorter -TargetFolder $FolderPath -Recursive $recursive
     
     Write-Host ""
     Write-Host "下一步操作:" -ForegroundColor Yellow
@@ -316,7 +324,7 @@ while ($continueProcessing) {
         continue
     }
     
-    Sort-FilesByExtension -TargetFolder $folderToProcess -Recursive $recursive
+    Invoke-FileSorter -TargetFolder $folderToProcess -Recursive $recursive
     
     Write-Host ""
     Write-Host "下一步操作:" -ForegroundColor Yellow
