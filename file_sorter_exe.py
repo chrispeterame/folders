@@ -17,6 +17,26 @@ def get_app_dir():
         return os.path.dirname(os.path.abspath(__file__))
 
 
+def get_self_paths():
+    """
+    获取当前程序的完整路径和文件名（用于排除自身）
+    返回: (完整路径集合, 文件名集合)
+    """
+    full_paths = set()
+    file_names = set()
+    
+    if getattr(sys, 'frozen', False):
+        exe_path = os.path.abspath(sys.executable)
+        full_paths.add(exe_path.lower())
+        file_names.add(os.path.basename(exe_path).lower())
+    else:
+        script_path = os.path.abspath(__file__)
+        full_paths.add(script_path.lower())
+        file_names.add(os.path.basename(script_path).lower())
+    
+    return full_paths, file_names
+
+
 def sort_files_by_extension(folder_path):
     """
     将文件夹中的文件根据后缀名自动分类到对应的子文件夹中
@@ -36,25 +56,40 @@ def sort_files_by_extension(folder_path):
     folders_created = set()
     files_renamed = 0
 
-    excluded_files = set()
-    if getattr(sys, 'frozen', False):
-        excluded_files.add(os.path.basename(sys.executable).lower())
-    else:
-        excluded_files.add(os.path.basename(__file__).lower())
-    excluded_files.add('file_sorter.py')
-    excluded_files.add('file_sorter.ps1')
-    excluded_files.add('file_sorter_exe.py')
-    excluded_files.add('整理文件夹.bat')
-    excluded_files.add('generate_test_files.ps1')
-    excluded_files.add('打包工具.bat')
+    self_full_paths, self_file_names = get_self_paths()
+    
+    excluded_file_names = set()
+    excluded_file_names.update(self_file_names)
+    excluded_file_names.add('file_sorter.py')
+    excluded_file_names.add('file_sorter.ps1')
+    excluded_file_names.add('file_sorter_exe.py')
+    excluded_file_names.add('整理文件夹.bat')
+    excluded_file_names.add('整理文件夹_免安装版.bat')
+    excluded_file_names.add('generate_test_files.ps1')
+    excluded_file_names.add('打包工具.bat')
+    
+    print(f"当前程序: {list(self_file_names)[0] if self_file_names else '未知'}")
+    print("-" * 60)
 
     items = os.listdir(folder_path)
     files_to_process = []
     
     for item in items:
         item_path = os.path.join(folder_path, item)
-        if os.path.isfile(item_path) and item.lower() not in excluded_files:
-            files_to_process.append((item, item_path))
+        if os.path.isfile(item_path):
+            item_full_path = os.path.abspath(item_path).lower()
+            item_name_lower = item.lower()
+            
+            should_exclude = False
+            
+            if item_full_path in self_full_paths:
+                should_exclude = True
+            
+            if not should_exclude and item_name_lower in excluded_file_names:
+                should_exclude = True
+            
+            if not should_exclude:
+                files_to_process.append((item, item_path))
 
     total_files = len(files_to_process)
     
